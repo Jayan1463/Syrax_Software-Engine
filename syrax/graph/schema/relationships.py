@@ -5,8 +5,6 @@ from enum import Enum
 
 
 class RelationshipKind(str, Enum):
-    """Types of relationships supported by Syrax."""
-
     CONTAINS = "contains"
     IMPORTS = "imports"
     CALLS = "calls"
@@ -15,12 +13,14 @@ class RelationshipKind(str, Enum):
     EXPOSES = "exposes"
     USES = "uses"
     CONNECTS_TO = "connects_to"
+    CONFIGURES = "configures"
+    USED_BY = "used_by"
 
 
 @dataclass(frozen=True)
 class GraphRelationship:
     """
-    A directed relationship between two graph nodes.
+    Directed relationship between two graph nodes.
     """
 
     source_id: str
@@ -70,8 +70,13 @@ class GraphRelationship:
     ) -> "GraphRelationship":
         normalized_metadata = tuple(
             sorted(
-                (str(key), str(value))
-                for key, value in (metadata or {}).items()
+                (
+                    str(key),
+                    str(value),
+                )
+                for key, value in (
+                    metadata or {}
+                ).items()
             )
         )
 

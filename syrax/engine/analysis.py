@@ -85,9 +85,20 @@ class RepositoryAnalysisService:
                 for item in dependencies
             ],
             "environment_variables": environment,
-            "docker_files": docker,
+            "docker_services": [
+                asdict(item)
+                for item in docker
+            ],
             "configuration_files": [
                 asdict(item)
-                for item in configurations
+                for item in configurations.files
+            ],
+            "configuration_services": [
+                asdict(item)
+                for item in configurations.services
+            ],
+            "configuration_manifests": [
+                asdict(item)
+                for item in configurations.manifests
             ],
         }

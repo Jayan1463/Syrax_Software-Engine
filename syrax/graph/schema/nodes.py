@@ -5,8 +5,6 @@ from enum import Enum
 
 
 class NodeKind(str, Enum):
-    """Types of nodes supported by the Syrax system graph."""
-
     PROJECT = "project"
     MODULE = "module"
     FILE = "file"
@@ -17,15 +15,14 @@ class NodeKind(str, Enum):
     DATABASE = "database"
     EXTERNAL_SERVICE = "external_service"
     CONFIGURATION = "configuration"
+    ENVIRONMENT_VARIABLE = "environment_variable"
+    SERVICE = "service"
 
 
 @dataclass(frozen=True)
 class GraphNode:
     """
     A node in the Syrax knowledge graph.
-
-    Every node has a deterministic identifier so that the same
-    source entity can be merged across analysis runs.
     """
 
     id: str
@@ -51,14 +48,21 @@ class GraphNode:
     ) -> "GraphNode":
         identifier = cls._build_id(
             kind=kind,
-            qualified_name=qualified_name or name,
+            qualified_name=(
+                qualified_name or name
+            ),
             file=file,
         )
 
         normalized_metadata = tuple(
             sorted(
-                (str(key), str(value))
-                for key, value in (metadata or {}).items()
+                (
+                    str(key),
+                    str(value),
+                )
+                for key, value in (
+                    metadata or {}
+                ).items()
             )
         )
 
@@ -81,11 +85,17 @@ class GraphNode:
         file: str | None,
     ) -> str:
         if file:
-            return f"{kind.value}:{file}:{qualified_name}"
+            return (
+                f"{kind.value}:"
+                f"{file}:"
+                f"{qualified_name}"
+            )
 
-        return f"{kind.value}:{qualified_name}"
+        return (
+            f"{kind.value}:"
+            f"{qualified_name}"
+        )
 
     @property
     def metadata_dict(self) -> dict[str, str]:
-        """Return metadata as a normal dictionary."""
         return dict(self.metadata)

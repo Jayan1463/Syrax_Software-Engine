@@ -176,3 +176,50 @@ def fetch():
 
     assert "service" in module_names
     assert "requests" not in module_names
+
+
+def test_static_graph_contains_configuration_services_and_environment(
+    tmp_path: Path,
+):
+    (tmp_path / "service.py").write_text(
+        """
+import os
+
+dsn = os.getenv("DATABASE_URL")
+""",
+        encoding="utf-8",
+    )
+    (tmp_path / "docker-compose.yml").write_text(
+        """
+services:
+  api:
+    image: syrax-api:latest
+    environment:
+      - DATABASE_URL=postgres://db/syrax
+""",
+        encoding="utf-8",
+    )
+
+    graph = StaticGraphBuilder().build(tmp_path)
+
+    assert any(
+        node.kind == NodeKind.CONFIGURATION
+        and node.name == "docker-compose.yml"
+        for node in graph.nodes.values()
+    )
+    assert any(
+        node.kind == NodeKind.SERVICE
+        and node.name == "api"
+        for node in graph.nodes.values()
+    )
+    assert any(
+        node.kind == NodeKind.ENVIRONMENT_VARIABLE
+        and node.name == "DATABASE_URL"
+        for node in graph.nodes.values()
+    )
+    assert graph.relationships_of_kind(
+        RelationshipKind.CONFIGURES
+    )
+    assert graph.relationships_of_kind(
+        RelationshipKind.USED_BY
+    )

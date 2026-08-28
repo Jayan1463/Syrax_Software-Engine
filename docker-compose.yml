@@ -1,0 +1,31 @@
+services:
+  neo4j:
+    image: neo4j:5-community
+    restart: unless-stopped
+    ports:
+      - "${SYRAX_NEO4J_HTTP_PORT:-7474}:7474"
+      - "${SYRAX_NEO4J_BOLT_PORT:-7687}:7687"
+    environment:
+      NEO4J_AUTH: "${SYRAX_NEO4J_USERNAME:?Set SYRAX_NEO4J_USERNAME}/${SYRAX_NEO4J_PASSWORD:?Set SYRAX_NEO4J_PASSWORD}"
+      NEO4J_dbms_security_procedures_unrestricted: ""
+      NEO4J_server_memory_heap_initial__size: "${SYRAX_NEO4J_HEAP_INITIAL:-512m}"
+      NEO4J_server_memory_heap_max__size: "${SYRAX_NEO4J_HEAP_MAX:-1g}"
+      NEO4J_server_memory_pagecache_size: "${SYRAX_NEO4J_PAGECACHE:-512m}"
+    volumes:
+      - neo4j-data:/data
+      - neo4j-logs:/logs
+      - ./infrastructure/neo4j/init.cypher:/docker-entrypoint-initdb.d/init.cypher:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "cypher-shell -u \"$${NEO4J_AUTH%%/*}\" -p \"$${NEO4J_AUTH#*/}\" 'RETURN 1' || exit 1",
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  neo4j-data:
+  neo4j-logs:

@@ -1,28 +1,16 @@
-
-
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from pathlib import Path
+from dataclasses import dataclass, field
 
-from syrax.graph.builder.api import APIGraphBuilder
-from syrax.graph.builder.database import DatabaseGraphBuilder
-
-from syrax.analyzer.static.python_ast import (
-    PythonASTAnalyzer,
-)
-from syrax.analyzer.static.resolver import (
-    PythonSymbolResolver,
-)
+from syrax.analyzer.static.python_ast import PythonASTAnalyzer
+from syrax.analyzer.static.resolver import PythonSymbolResolver
 from syrax.analyzer.static.symbol import (
     ResolvedCall,
     Symbol,
     SymbolKind,
 )
-from syrax.graph.schema.nodes import (
-    GraphNode,
-    NodeKind,
-)
+from syrax.graph.schema.nodes import GraphNode, NodeKind
 from syrax.graph.schema.relationships import (
     GraphRelationship,
     RelationshipKind,
@@ -31,9 +19,7 @@ from syrax.graph.schema.relationships import (
 
 @dataclass
 class StaticGraph:
-    """
-    In-memory representation of Syrax's static system graph.
-    """
+    """In-memory representation of the Syrax static graph."""
 
     nodes: dict[str, GraphNode] = field(default_factory=dict)
     relationships: list[GraphRelationship] = field(
@@ -41,26 +27,14 @@ class StaticGraph:
     )
 
     def add_node(self, node: GraphNode) -> None:
-        """
-        Add a node.
-
-        If the same node already exists, its existing definition
-        is preserved.
-        """
         self.nodes.setdefault(node.id, node)
 
     def add_relationship(
         self,
         relationship: GraphRelationship,
     ) -> None:
-        """
-        Add a relationship if an identical relationship does not
-        already exist.
-        """
         if relationship not in self.relationships:
-            self.relationships.append(
-                relationship
-            )
+            self.relationships.append(relationship)
 
     def get_node(
         self,
@@ -109,19 +83,44 @@ class StaticGraph:
 
 class StaticGraphBuilder:
     """
-    Build a static program graph from a Python repository.
+    Build a static graph from a Python repository.
 
     The builder combines:
-        - AST symbols
-        - imports
-        - resolved calls
 
-    into one graph.
+    - modules
+    - files
+    - classes
+    - functions
+    - methods
+    - imports
+    - calls
+    - APIs
+    - databases
     """
 
     def __init__(self) -> None:
         self.ast_analyzer = PythonASTAnalyzer()
         self.symbol_resolver = PythonSymbolResolver()
+
+        # Lazy imports avoid circular imports because the
+        # specialized builders depend on StaticGraph.
+        from syrax.graph.builder.api import APIGraphBuilder
+        from syrax.graph.builder.database import (
+            DatabaseGraphBuilder,
+        )
+        from syrax.graph.builder.configuration import (
+            ConfigurationGraphBuilder,
+        )
+        from syrax.graph.builder.external import (
+            ExternalDependencyGraphBuilder,
+        )
+
+        self.api_builder = APIGraphBuilder()
+        self.database_builder = DatabaseGraphBuilder()
+        self.configuration_builder = ConfigurationGraphBuilder()
+        self.external_dependency_builder = (
+            ExternalDependencyGraphBuilder()
+        )
 
     def build(
         self,
@@ -166,6 +165,28 @@ class StaticGraphBuilder:
             graph,
         )
 
+        # Add API nodes and EXPOSES relationships.
+        self.api_builder.add_to_graph(
+            root_path,
+            graph,
+        )
+
+        # Add database nodes and USES relationships.
+        self.database_builder.add_to_graph(
+            root_path,
+            graph,
+        )
+
+        self.configuration_builder.add_to_graph(
+            root_path,
+            graph,
+        )
+
+        self.external_dependency_builder.add_to_graph(
+            root_path,
+            graph,
+        )
+
         return graph
 
     def _add_symbols(
@@ -174,11 +195,9 @@ class StaticGraphBuilder:
         graph: StaticGraph,
     ) -> None:
         for module_name, index in indexes.items():
-            module_node = GraphNode.create(
-                kind=NodeKind.MODULE,
-                name=module_name.split(".")[-1],
-                qualified_name=module_name,
-                file=str(index.file),
+            module_node = self._module_node(
+                module_name,
+                index.file,
             )
 
             graph.add_node(module_node)
@@ -204,16 +223,16 @@ class StaticGraphBuilder:
             )
 
             for symbol in index.symbols.values():
-                node = self._symbol_to_node(
+                symbol_node = self._symbol_to_node(
                     symbol
                 )
 
-                graph.add_node(node)
+                graph.add_node(symbol_node)
 
                 graph.add_relationship(
                     GraphRelationship.create(
                         source_id=module_node.id,
-                        target_id=node.id,
+                        target_id=symbol_node.id,
                         kind=RelationshipKind.DEFINES,
                         confidence=1.0,
                         source="static_ast",
@@ -223,9 +242,7 @@ class StaticGraphBuilder:
                     )
                 )
 
-                if symbol.kind in {
-                    SymbolKind.METHOD,
-                }:
+                if symbol.kind == SymbolKind.METHOD:
                     parent_name = (
                         self._parent_symbol_name(
                             symbol.qualified_name
@@ -251,12 +268,13 @@ class StaticGraphBuilder:
                             graph.add_relationship(
                                 GraphRelationship.create(
                                     source_id=parent_node.id,
-                                    target_id=node.id,
+                                    target_id=symbol_node.id,
                                     kind=RelationshipKind.CONTAINS,
                                     confidence=1.0,
                                     source="static_ast",
                                     file=symbol.file,
                                     line=symbol.line,
+                                    column=symbol.column,
                                 )
                             )
 
@@ -273,16 +291,16 @@ class StaticGraphBuilder:
 
             graph.add_node(source_module)
 
-            source_file = index.file
-
             result = self.ast_analyzer.analyze(
-                source_file,
+                index.file
             )
 
             for imported in result.imports:
-                target_module = self._resolve_import_module(
-                    imported.module,
-                    indexes,
+                target_module = (
+                    self._resolve_import_module(
+                        imported.module,
+                        indexes,
+                    )
                 )
 
                 if target_module is None:
@@ -309,14 +327,14 @@ class StaticGraphBuilder:
                         kind=RelationshipKind.IMPORTS,
                         confidence=1.0,
                         source="static_ast",
-                        file=str(source_file),
+                        file=str(index.file),
                         line=imported.location.line,
                         column=imported.location.column,
                         metadata={
                             "imported_name": (
                                 imported.imported_name
                                 or ""
-                            ),
+                            )
                         },
                     )
                 )
@@ -326,16 +344,9 @@ class StaticGraphBuilder:
         indexes,
         graph: StaticGraph,
     ) -> None:
-        """
-        Add imported-symbol dependency relationships.
-
-        This supplements module-level IMPORTS relationships
-        with a more precise DEPENDS_ON edge when a concrete
-        project symbol is imported.
-        """
         for module_name, index in indexes.items():
             result = self.ast_analyzer.analyze(
-                index.file,
+                index.file
             )
 
             source_module = self._module_node(
@@ -364,13 +375,9 @@ class StaticGraphBuilder:
                 if target_index is None:
                     continue
 
-                target_symbol_name = (
-                    imported.imported_name
-                )
-
                 target_symbol = (
                     target_index.symbols.get(
-                        target_symbol_name
+                        imported.imported_name
                     )
                 )
 
@@ -392,7 +399,9 @@ class StaticGraphBuilder:
                         line=imported.location.line,
                         column=imported.location.column,
                         metadata={
-                            "resolution": "imported_symbol",
+                            "resolution": (
+                                "imported_symbol"
+                            )
                         },
                     )
                 )
@@ -403,21 +412,21 @@ class StaticGraphBuilder:
         graph: StaticGraph,
     ) -> None:
         for call in resolved_calls:
-            caller = self._symbol_to_node(
+            caller_node = self._symbol_to_node(
                 call.caller
             )
 
-            callee = self._symbol_to_node(
+            callee_node = self._symbol_to_node(
                 call.callee
             )
 
-            graph.add_node(caller)
-            graph.add_node(callee)
+            graph.add_node(caller_node)
+            graph.add_node(callee_node)
 
             graph.add_relationship(
                 GraphRelationship.create(
-                    source_id=caller.id,
-                    target_id=callee.id,
+                    source_id=caller_node.id,
+                    target_id=callee_node.id,
                     kind=RelationshipKind.CALLS,
                     confidence=call.confidence,
                     source="static_ast",
@@ -425,7 +434,7 @@ class StaticGraphBuilder:
                     line=call.source_line,
                     column=call.source_column,
                     metadata={
-                        "resolution": call.resolution,
+                        "resolution": call.resolution
                     },
                 )
             )
@@ -434,7 +443,7 @@ class StaticGraphBuilder:
     def _symbol_to_node(
         symbol: Symbol,
     ) -> GraphNode:
-        kind_mapping = {
+        mapping = {
             SymbolKind.FUNCTION: NodeKind.FUNCTION,
             SymbolKind.METHOD: NodeKind.METHOD,
             SymbolKind.CLASS: NodeKind.CLASS,
@@ -442,7 +451,7 @@ class StaticGraphBuilder:
         }
 
         return GraphNode.create(
-            kind=kind_mapping[symbol.kind],
+            kind=mapping[symbol.kind],
             name=symbol.name,
             qualified_name=symbol.qualified_name,
             file=symbol.file,
@@ -478,13 +487,6 @@ class StaticGraphBuilder:
         imported_module: str,
         indexes,
     ) -> str | None:
-        """
-        Resolve an import to a module existing inside the
-        analyzed repository.
-
-        We intentionally avoid claiming that external packages
-        belong to the project graph.
-        """
         if imported_module in indexes:
             return imported_module
 

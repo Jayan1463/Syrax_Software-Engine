@@ -8,6 +8,7 @@ from syrax.graph.schema.relationships import (
     RelationshipKind,
 )
 
+
 __all__ = [
     "GraphNode",
     "GraphRelationship",

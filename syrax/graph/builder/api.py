@@ -4,7 +4,10 @@ from pathlib import Path
 
 from syrax.analyzer.api.detector import APIDetector
 from syrax.graph.builder.static import StaticGraph
-from syrax.graph.schema.nodes import GraphNode, NodeKind
+from syrax.graph.schema.nodes import (
+    GraphNode,
+    NodeKind,
+)
 from syrax.graph.schema.relationships import (
     GraphRelationship,
     RelationshipKind,
@@ -13,9 +16,7 @@ from syrax.graph.schema.relationships import (
 
 class APIGraphBuilder:
     """
-    Converts statically detected API endpoints into graph nodes.
-
-    API endpoints become first-class entities in the Syrax graph.
+    Convert statically detected API endpoints into graph nodes.
     """
 
     def __init__(self) -> None:
@@ -33,9 +34,9 @@ class APIGraphBuilder:
                 continue
 
             self._process_file(
-                path=path,
-                root=root_path,
-                graph=graph,
+                path,
+                root_path,
+                graph,
             )
 
     def _process_file(
@@ -49,7 +50,13 @@ class APIGraphBuilder:
                 path,
                 relative_to=root,
             )
-        except (SyntaxError, UnicodeDecodeError):
+        except (
+            SyntaxError,
+            UnicodeDecodeError,
+        ):
+            return
+
+        if not routes:
             return
 
         module_name = self._module_name(

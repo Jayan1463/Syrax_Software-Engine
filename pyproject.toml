@@ -3,3 +3,6 @@ name = "syrax"
 version = "0.1.0"
 description = "Autonomous Software System Understanding and Failure Prediction Engine"
 requires-python = ">=3.12,<3.14"
+dependencies = [
+    "neo4j>=5.0,<7.0",
+]

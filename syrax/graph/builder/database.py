@@ -18,7 +18,8 @@ from syrax.graph.schema.relationships import (
 
 class DatabaseGraphBuilder:
     """
-    Converts database detections into first-class graph nodes.
+    Convert statically detected database accesses into
+    first-class graph nodes.
     """
 
     def __init__(self) -> None:
@@ -36,9 +37,9 @@ class DatabaseGraphBuilder:
                 continue
 
             self._process_file(
-                path=path,
-                root=root_path,
-                graph=graph,
+                path,
+                root_path,
+                graph,
             )
 
     def _process_file(
@@ -52,7 +53,10 @@ class DatabaseGraphBuilder:
                 path,
                 relative_to=root,
             )
-        except (SyntaxError, UnicodeDecodeError):
+        except (
+            SyntaxError,
+            UnicodeDecodeError,
+        ):
             return
 
         if not accesses:
@@ -72,10 +76,13 @@ class DatabaseGraphBuilder:
 
         graph.add_node(module_node)
 
-        databases: dict[str, GraphNode] = {}
+        database_nodes: dict[
+            str,
+            GraphNode,
+        ] = {}
 
         for access in accesses:
-            database_node = databases.get(
+            database_node = database_nodes.get(
                 access.database
             )
 
@@ -88,7 +95,7 @@ class DatabaseGraphBuilder:
                     ),
                 )
 
-                databases[
+                database_nodes[
                     access.database
                 ] = database_node
 

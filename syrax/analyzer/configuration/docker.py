@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from syrax.analyzer.configuration.config import (
+    ConfigurationAnalyzer,
+    ServiceConfiguration,
+)
 
 
 class DockerConfigurationAnalyzer:
@@ -14,7 +18,23 @@ class DockerConfigurationAnalyzer:
         "compose.yaml",
     }
 
-    def analyze(self, repository: str | Path) -> list[str]:
+    def analyze(
+        self,
+        repository: str | Path,
+    ) -> list[ServiceConfiguration]:
+        return [
+            service
+            for service in ConfigurationAnalyzer()
+            .analyze(repository)
+            .services
+            if service.source
+            in {
+                "dockerfile",
+                "docker-compose",
+            }
+        ]
+
+    def discover_files(self, repository: str | Path) -> list[str]:
         root = Path(repository).expanduser().resolve()
 
         if not root.is_dir():
